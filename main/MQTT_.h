@@ -1,11 +1,8 @@
 #ifndef MQTT_
 #define MQTT_
 
-#include "mqtt_client.h"
-#include "esp_log.h"
-#include "esp_crt_bundle.h"
-#include "cJSON.h"
-#include "Auth_data.h"
+#include "freertos/FreeRTOS.h" // IWYU pragma: keep
+#include "freertos/queue.h"
 
 #ifdef __cplusplus
 extern "C"

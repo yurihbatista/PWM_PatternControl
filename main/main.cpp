@@ -1,12 +1,15 @@
 #include <inttypes.h>
-#include "hal/ledc_types.h"
+#include <stdio.h>
 #include "sdkconfig.h"
+#include "freertos/FreeRTOS.h" // IWYU pragma: keep
+#include "freertos/task.h"
+#include "esp_chip_info.h"
+#include "esp_flash.h"
+#include "esp_log.h"
+#include "nvs_flash.h"
 #include "PWM_controller.hpp"
 #include "Wifi_connection.h"
 #include "MQTT_.h"
-#include "esp_chip_info.h"
-#include "esp_flash.h"
-#include "cJSON.h"
 
 #define signalOutput_Pin 9
 

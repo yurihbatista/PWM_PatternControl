@@ -1,4 +1,15 @@
 #include "Wifi_connection.h"
+#include "freertos/FreeRTOS.h" // IWYU pragma: keep
+#include "freertos/event_groups.h"
+#include "freertos/task.h"
+#include "esp_event.h"
+#include "esp_log.h"
+#include "esp_wifi.h"
+#include "Auth_data.h"
+
+#define MAXIMUM_RETRY      5
+#define WIFI_CONNECTED_BIT BIT0
+#define WIFI_FAIL_BIT      BIT1
 
 static int s_retry_num = 0;
 static EventGroupHandle_t s_wifi_event_group;

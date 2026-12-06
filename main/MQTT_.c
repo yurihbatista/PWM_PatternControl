@@ -1,29 +1,12 @@
 #include "MQTT_.h"
+#include <stdlib.h>
+#include <string.h>
+#include "esp_crt_bundle.h"
+#include "esp_log.h"
+#include "mqtt_client.h"
+#include "Auth_data.h"
 
 static QueueHandle_t target_queue = NULL;
-void process_mqtt_json(const char *data, int len)
-{
-    char *json_str = (char *)malloc(len + 1);
-    memcpy(json_str, data, len);
-    json_str[len] = '\0';
-
-    cJSON *root = cJSON_Parse(json_str);
-    if (root)
-    {
-        cJSON *pwm_val = cJSON_GetObjectItem(root, "pwm");
-        if (cJSON_IsNumber(pwm_val))
-        {
-            int val = pwm_val->valueint;
-            ESP_LOGI(TAG, "Received PWM value: %d", val);
-        }
-        cJSON_Delete(root);
-    }
-    else
-    {
-        ESP_LOGE(TAG, "JSON Parse Error");
-    }
-    free(json_str);
-}
 
 static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_t event_id, void *event_data)
 {

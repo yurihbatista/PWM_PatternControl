@@ -1,6 +1,8 @@
 #include "PWM_controller.hpp"
+#include <cstdlib>
+#include <cstring>
 #include "cJSON.h"
-#include "hal/ledc_types.h"
+#include "esp_log.h"
 
 PWM_Controller::PWM_Controller(const controllerParameters *parameters) : c_parameters(*parameters) {}
 
@@ -11,34 +13,33 @@ QueueHandle_t PWM_Controller::init()
         pin_mask |= (1ULL << c_parameters.Pin_1);
     }
 
-    PWM_Output = {
-        .pin_bit_mask = pin_mask,
-        .mode = GPIO_MODE_OUTPUT,
-        .pull_up_en = GPIO_PULLUP_DISABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE};
+    PWM_Output = {};
+    PWM_Output.pin_bit_mask = pin_mask;
+    PWM_Output.mode = GPIO_MODE_OUTPUT;
+    PWM_Output.pull_up_en = GPIO_PULLUP_DISABLE;
+    PWM_Output.pull_down_en = GPIO_PULLDOWN_DISABLE;
+    PWM_Output.intr_type = GPIO_INTR_DISABLE;
     gpio_config(&PWM_Output);
 
-    pwmTimer = {
-        .speed_mode = LEDC_LOW_SPEED_MODE,
-        .duty_resolution = LEDC_TIMER_10_BIT,
-        .timer_num = c_parameters.Timer,
-        .freq_hz = 100,
-        .clk_cfg = LEDC_AUTO_CLK,
-        .deconfigure = false};
+    pwmTimer = {};
+    pwmTimer.speed_mode = LEDC_LOW_SPEED_MODE;
+    pwmTimer.duty_resolution = LEDC_TIMER_10_BIT;
+    pwmTimer.timer_num = c_parameters.Timer;
+    pwmTimer.freq_hz = 100;
+    pwmTimer.clk_cfg = LEDC_AUTO_CLK;
+    pwmTimer.deconfigure = false;
     ledc_timer_config(&pwmTimer);
 
-    pwmChannel_0 = {
-        .gpio_num = c_parameters.Pin_0,
-        .speed_mode = LEDC_LOW_SPEED_MODE,
-        .channel = c_parameters.Channel_0,
-        .intr_type = LEDC_INTR_DISABLE,
-        .timer_sel = LEDC_TIMER_0,
-        .duty = 0,
-        .hpoint = 0,
-        .sleep_mode = LEDC_SLEEP_MODE_KEEP_ALIVE,
-        .flags = { .output_invert = 0 },
-        .deconfigure = false};
+    pwmChannel_0 = {};
+    pwmChannel_0.gpio_num = c_parameters.Pin_0;
+    pwmChannel_0.speed_mode = LEDC_LOW_SPEED_MODE;
+    pwmChannel_0.channel = c_parameters.Channel_0;
+    pwmChannel_0.timer_sel = LEDC_TIMER_0;
+    pwmChannel_0.duty = 0;
+    pwmChannel_0.hpoint = 0;
+    pwmChannel_0.sleep_mode = LEDC_SLEEP_MODE_KEEP_ALIVE;
+    pwmChannel_0.flags = { .output_invert = 0 };
+    pwmChannel_0.deconfigure = false;
     ledc_channel_config(&pwmChannel_0);
 
     if (c_parameters.flags.h_bridge == 1) {
@@ -50,17 +51,16 @@ QueueHandle_t PWM_Controller::init()
             phase = 0;
         }
 
-        pwmChannel_1 = {
-            .gpio_num = c_parameters.Pin_1,
-            .speed_mode = LEDC_LOW_SPEED_MODE,
-            .channel = c_parameters.Channel_1,
-            .intr_type = LEDC_INTR_DISABLE,
-            .timer_sel = c_parameters.Timer,
-            .duty = 0,
-            .hpoint = phase,
-            .sleep_mode = LEDC_SLEEP_MODE_KEEP_ALIVE,
-            .flags = { .output_invert = 0 },
-            .deconfigure = false};
+        pwmChannel_1 = {};
+        pwmChannel_1.gpio_num = c_parameters.Pin_1;
+        pwmChannel_1.speed_mode = LEDC_LOW_SPEED_MODE;
+        pwmChannel_1.channel = c_parameters.Channel_1;
+        pwmChannel_1.timer_sel = c_parameters.Timer;
+        pwmChannel_1.duty = 0;
+        pwmChannel_1.hpoint = phase;
+        pwmChannel_1.sleep_mode = LEDC_SLEEP_MODE_KEEP_ALIVE;
+        pwmChannel_1.flags = { .output_invert = 0 };
+        pwmChannel_1.deconfigure = false;
         ledc_channel_config(&pwmChannel_1);
     }
 
@@ -173,10 +173,6 @@ void PWM_Controller::taskLogic()
                     if (RunTask != NULL)
                         xTaskAbortDelay(RunTask);
                 }
-                else if (strcmp(cmd->valuestring, "SWEEP") == 0)
-                {
-                    sweepResonance();
-                }
             }
 
             cJSON_Delete(root);
@@ -221,34 +217,4 @@ void PWM_Controller::parseJsonToPattern(const char* jsonStr) {
     this->pwmData = &test;
     
     cJSON_Delete(root);
-}
-
-void PWM_Controller::sweepResonance() {
-    ESP_LOGI("SWEEP", "Starting fine LRA frequency sweep (150Hz - 250Hz)...");
-    vTaskSuspend(RunTask);
-    
-    ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0, 512);
-    ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0);
-    
-    if (c_parameters.flags.h_bridge == 1) {
-        ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1, 512);
-        ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1);
-    }
-
-    for (uint32_t freq = 115; freq <= 125; freq += 1) {
-        ESP_LOGI("SWEEP", "Testing Frequency: %" PRIu32 " Hz", freq);
-        
-        ledc_set_freq(LEDC_LOW_SPEED_MODE, c_parameters.Timer, freq);
-        
-        vTaskDelay(pdMS_TO_TICKS(2000));
-    }
-
-    ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0, 0);
-    ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0);
-    
-    if (c_parameters.flags.h_bridge == 1) {
-        ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1, 0);
-        ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1);
-    }
-    ESP_LOGI("SWEEP", "Sweep complete.");
 }

@@ -1,21 +1,14 @@
 #ifndef PWM_CONTROLLER
 #define PWM_CONTROLLER
 
-#include <type_traits>
 #include <cstdint>
-#include <stdio.h>
 #include <string>
-#include <stdlib.h>
 #include <vector>
-#include "driver/ledc.h"
-#include "esp_err.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "freertos/queue.h"
 #include "driver/gpio.h"
-#include "esp_log.h"
-#include "cJSON.h"
-#include "hal/ledc_types.h"
+#include "driver/ledc.h"
+#include "freertos/FreeRTOS.h" // IWYU pragma: keep
+#include "freertos/queue.h"
+#include "freertos/task.h"
 
 struct movementData
 {
@@ -52,7 +45,6 @@ public:
     QueueHandle_t init();
 
 private:
-    void sweepResonance();
     QueueHandle_t patternsQueue;
     static void taskWrapper(void *pvParameters);
     void taskLogic();

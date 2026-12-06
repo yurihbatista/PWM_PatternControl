@@ -2,3 +2,13 @@ main/Auth_data.h
 build/
 managed_components/
 dependencies.lock
+
+# ESP-IDF & Tooling local artifacts
+build/
+managed_components/
+compile_commands.json
+sdkconfig
+sdkconfig.old
+.clangd
+.cache/
+filetree.md
