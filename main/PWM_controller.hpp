@@ -9,6 +9,8 @@
 #include "freertos/FreeRTOS.h" // IWYU pragma: keep
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
+#include "cJSON.h"
 
 struct movementData
 {
@@ -46,6 +48,7 @@ public:
 
 private:
     QueueHandle_t patternsQueue;
+    SemaphoreHandle_t patternMutex = nullptr;
     static void taskWrapper(void *pvParameters);
     void taskLogic();
     ledc_timer_config_t pwmTimer;
@@ -57,8 +60,9 @@ private:
     static void runWrapper(void* pvParameters);
     TaskHandle_t RunTask;
     pwmPattern* pwmData = nullptr;
+    volatile bool isRunning = false;
     volatile bool restartRequested = false;
-    void parseJsonToPattern(const char* jsonStr);
+    void parseJsonToPattern(const cJSON *root);
     pwmPattern test{
     "Test",
     0,

@@ -1,15 +1,18 @@
 #include "PWM_controller.hpp"
 #include <cstdlib>
 #include <cstring>
-#include "cJSON.h"
 #include "esp_log.h"
+#include "freertos/idf_additions.h"
+#include "freertos/projdefs.h"
+#include "portmacro.h"
 
 PWM_Controller::PWM_Controller(const controllerParameters *parameters) : c_parameters(*parameters) {}
 
 QueueHandle_t PWM_Controller::init()
 {
     uint64_t pin_mask = (1ULL << c_parameters.Pin_0);
-    if (c_parameters.flags.h_bridge == 1) {
+    if (c_parameters.flags.h_bridge == 1)
+    {
         pin_mask |= (1ULL << c_parameters.Pin_1);
     }
 
@@ -42,12 +45,14 @@ QueueHandle_t PWM_Controller::init()
     pwmChannel_0.deconfigure = false;
     ledc_channel_config(&pwmChannel_0);
 
-    if (c_parameters.flags.h_bridge == 1) {
+    if (c_parameters.flags.h_bridge == 1)
+    {
         int phase = 0;
         if(c_parameters.flags.AC_mode == 1) 
         {
             phase = 512;
-        } else {
+        } else 
+        {
             phase = 0;
         }
 
@@ -65,9 +70,14 @@ QueueHandle_t PWM_Controller::init()
     }
 
     patternsQueue = xQueueCreate(5, sizeof(char *));
+    patternMutex = xSemaphoreCreateMutex();
+    if(patternMutex == nullptr)
+    {
+        ESP_LOGE("INIT", "Mutex was not created, aborting.");
+        return nullptr;
+    };
     xTaskCreatePinnedToCore(PWM_Controller::taskWrapper, "Logic task", 4096, this, 5, NULL, 0);
     xTaskCreatePinnedToCore(PWM_Controller::runWrapper, "Run task", 4096, this, 5, &RunTask, 1);
-    vTaskSuspend(RunTask);
 
     return patternsQueue;
 }
@@ -76,49 +86,80 @@ void PWM_Controller::run()
 {
     for (;;)
     {
-        if (pwmData == nullptr)
+        pwmPattern localPattern;
+        bool canRun = false;
+
+        if (xSemaphoreTake(patternMutex, portMAX_DELAY) == pdTRUE)
+        {
+            if (isRunning && pwmData != nullptr)
+            {
+                localPattern = *pwmData;
+                canRun = true;
+                restartRequested = false;
+            }
+            xSemaphoreGive(patternMutex);
+        }
+
+        if (!canRun)
         {
             vTaskDelay(pdMS_TO_TICKS(100));
             continue;
         }
 
-        restartRequested = false;
-        ESP_LOGI("RUN_TASK", "Running Pattern: %s", pwmData->patternName.c_str());
-        for (const auto &data : pwmData->patternSequence)
+        ESP_LOGI("RUN_TASK", "Running Pattern: %s", localPattern.patternName.c_str());
+        for (const auto &data : localPattern.patternSequence)
         {
-            if (restartRequested)
-                break;
-            if(c_parameters.flags.h_bridge == 1 && c_parameters.flags.AC_mode == 0){
-               if(data.dir == 0){
+            bool shouldAbort = false;
+            if(xSemaphoreTake(patternMutex, portMAX_DELAY) == pdTRUE)
+            {
+                shouldAbort = (!isRunning || restartRequested);
+                xSemaphoreGive(patternMutex);
+            }
+            if (shouldAbort) break;
+
+            if(c_parameters.flags.h_bridge == 1 && c_parameters.flags.AC_mode == 0)
+            {
+               if(data.dir == 0)
+               {
                    ESP_LOGI("RUN_TASK", "Direction 0");
                    ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1, 0);
                    ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1);
                    ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0, data.duty);
                    ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0);
-               } else if(data.dir == 1) {
+               } else if(data.dir == 1) 
+               {
                    ESP_LOGI("RUN_TASK", "Direction 1");
                    ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0, 0);
                    ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0);
                    ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1, data.duty);
                    ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1);
-               } else {
+               } else 
+               {
                    ESP_LOGE("RUN_TASK", "Unhandled!");
                }
-            } else if (c_parameters.flags.h_bridge == 1 && c_parameters.flags.AC_mode == 1) {
+            } else if (c_parameters.flags.h_bridge == 1 && c_parameters.flags.AC_mode == 1)
+            {
                 ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0, data.duty);
                 ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0);
                 ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1, data.duty);
                 ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1);
-            } else if (c_parameters.flags.h_bridge == 0) {
+            } else if (c_parameters.flags.h_bridge == 0)
+            {
                 ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0, data.duty);
                 ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0);
-            } else {
+            } else 
+            {
                 ESP_LOGE("RUN_TASK", "Unhandled");
             }
             vTaskDelay(pdMS_TO_TICKS(data.durationMS));
-            if (restartRequested)
+            if (xSemaphoreTake(patternMutex, portMAX_DELAY) == pdTRUE)
             {
-                ESP_LOGI("RUN_TASK", "Pattern Interrupted!");
+                shouldAbort = (!isRunning || restartRequested);
+                xSemaphoreGive(patternMutex);
+            }
+            if (shouldAbort)
+            {
+                ESP_LOGI("RUN_TASK", "Pattern Stopped or Interrupted!");
                 break;
             }
         }
@@ -145,38 +186,42 @@ void PWM_Controller::taskLogic()
                 free(incoming_json);
                 continue;
             }
-
-            cJSON *cmd = cJSON_GetObjectItem(root, "cmd");
-            if (cJSON_IsString(cmd))
+            if(xSemaphoreTake(patternMutex, portMAX_DELAY))
             {
-                if (strcmp(cmd->valuestring, "STOP") == 0)
+                cJSON *cmd = cJSON_GetObjectItem(root, "cmd");
+                if (cJSON_IsString(cmd))
                 {
-                    vTaskSuspend(RunTask);
-                    ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0, 0);
-                    ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0);
-                    
-                    if (c_parameters.flags.h_bridge == 1) {
-                        ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1, 0);
-                        ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1);
+                    if (strcmp(cmd->valuestring, "STOP") == 0)
+                    {
+                        isRunning = false;
+                        if(RunTask != NULL) xTaskAbortDelay(RunTask);
+                        ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0, 0);
+                        ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0);
+                        
+                        if (c_parameters.flags.h_bridge == 1)
+                        {
+                            ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1, 0);
+                            ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1);
+                        }
+                    }
+                    else if (strcmp(cmd->valuestring, "START") == 0)
+                    {
+                        isRunning = true;
+                        if(RunTask != NULL) xTaskAbortDelay(RunTask);
+                    }
+                    else if (strcmp(cmd->valuestring, "SET") == 0)
+                    {
+                        parseJsonToPattern(root);
+                        restartRequested = true;
+                        isRunning = true;
+                        if (RunTask != NULL) xTaskAbortDelay(RunTask);
                     }
                 }
-                else if (strcmp(cmd->valuestring, "START") == 0)
-                {
-                    vTaskResume(RunTask);
-                }
-                else if (strcmp(cmd->valuestring, "SET") == 0)
-                {
-                    parseJsonToPattern(incoming_json);
-
-                    restartRequested = true;
-                    vTaskResume(RunTask);
-                    if (RunTask != NULL)
-                        xTaskAbortDelay(RunTask);
-                }
+    
+                cJSON_Delete(root);
+                free(incoming_json);
+                xSemaphoreGive(patternMutex);
             }
-
-            cJSON_Delete(root);
-            free(incoming_json);
         }
     }
 }
@@ -187,26 +232,30 @@ void PWM_Controller::runWrapper(void *pvParameters)
     self->run();
 }
 
-void PWM_Controller::parseJsonToPattern(const char* jsonStr) {
-    cJSON *root = cJSON_Parse(jsonStr);
+void PWM_Controller::parseJsonToPattern(const cJSON *root) 
+{
     
     cJSON *name = cJSON_GetObjectItem(root, "name");
-    if (cJSON_IsString(name)) {
+    if (cJSON_IsString(name))
+    {
         test.patternName = name->valuestring;
     }
 
     cJSON *steps = cJSON_GetObjectItem(root, "steps");
-    if (cJSON_IsArray(steps)) {
+    if (cJSON_IsArray(steps))
+    {
         test.patternSequence.clear();
         
         int arraySize = cJSON_GetArraySize(steps);
-        for (int i = 0; i < arraySize; i++) {
+        for (int i = 0; i < arraySize; i++)
+        {
             cJSON *item = cJSON_GetArrayItem(steps, i);
             cJSON *ms = cJSON_GetObjectItem(item, "ms");
             cJSON *duty = cJSON_GetObjectItem(item, "duty");
             cJSON *dir = cJSON_GetObjectItem(item, "dir");
 
-            if (cJSON_IsNumber(ms) && cJSON_IsNumber(duty)) {
+            if (cJSON_IsNumber(ms) && cJSON_IsNumber(duty))
+            {
                 bool direction = cJSON_IsNumber(dir) ? (dir->valueint != 0) : false;
                 movementData step = { (uint16_t)ms->valueint, (uint16_t)duty->valueint, direction };
                 test.patternSequence.push_back(step);
@@ -215,6 +264,4 @@ void PWM_Controller::parseJsonToPattern(const char* jsonStr) {
     }
     
     this->pwmData = &test;
-    
-    cJSON_Delete(root);
 }
