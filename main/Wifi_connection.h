@@ -1,5 +1,4 @@
-#ifndef WIFI_
-#define WIFI_
+#pragma once
 
 #ifdef __cplusplus
 extern "C" {
@@ -10,6 +9,4 @@ void wifi_init_sta(void);
 
 #ifdef __cplusplus
 }
-#endif
-
 #endif

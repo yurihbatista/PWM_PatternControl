@@ -1,6 +1,7 @@
 #include "PWM_controller.hpp"
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 #include "esp_log.h"
 #include "freertos/idf_additions.h"
 #include "freertos/projdefs.h"
@@ -37,7 +38,7 @@ QueueHandle_t PWM_Controller::init()
     pwmChannel_0.gpio_num = c_parameters.Pin_0;
     pwmChannel_0.speed_mode = LEDC_LOW_SPEED_MODE;
     pwmChannel_0.channel = c_parameters.Channel_0;
-    pwmChannel_0.timer_sel = LEDC_TIMER_0;
+    pwmChannel_0.timer_sel = c_parameters.Timer;
     pwmChannel_0.duty = 0;
     pwmChannel_0.hpoint = 0;
     pwmChannel_0.sleep_mode = LEDC_SLEEP_MODE_KEEP_ALIVE;
@@ -91,9 +92,9 @@ void PWM_Controller::run()
 
         if (xSemaphoreTake(patternMutex, portMAX_DELAY) == pdTRUE)
         {
-            if (isRunning && pwmData != nullptr)
+            if (isRunning && !pwmData.patternSequence.empty())
             {
-                localPattern = *pwmData;
+                localPattern = pwmData;
                 canRun = true;
                 restartRequested = false;
             }
@@ -234,17 +235,16 @@ void PWM_Controller::runWrapper(void *pvParameters)
 
 void PWM_Controller::parseJsonToPattern(const cJSON *root) 
 {
-    
+    pwmPattern newData = {};    
     cJSON *name = cJSON_GetObjectItem(root, "name");
     if (cJSON_IsString(name))
     {
-        test.patternName = name->valuestring;
+        newData.patternName = name->valuestring;
     }
 
     cJSON *steps = cJSON_GetObjectItem(root, "steps");
     if (cJSON_IsArray(steps))
     {
-        test.patternSequence.clear();
         
         int arraySize = cJSON_GetArraySize(steps);
         for (int i = 0; i < arraySize; i++)
@@ -258,10 +258,10 @@ void PWM_Controller::parseJsonToPattern(const cJSON *root)
             {
                 bool direction = cJSON_IsNumber(dir) ? (dir->valueint != 0) : false;
                 movementData step = { (uint16_t)ms->valueint, (uint16_t)duty->valueint, direction };
-                test.patternSequence.push_back(step);
+                newData.patternSequence.push_back(step);
             }
         }
     }
     
-    this->pwmData = &test;
+    this->pwmData = std::move(newData);
 }

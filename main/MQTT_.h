@@ -1,5 +1,4 @@
-#ifndef MQTT_
-#define MQTT_
+#pragma once
 
 #include "freertos/FreeRTOS.h" // IWYU pragma: keep
 #include "freertos/queue.h"
@@ -14,6 +13,4 @@ extern "C"
 
 #ifdef __cplusplus
 }
-#endif
-
 #endif

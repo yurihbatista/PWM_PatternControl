@@ -1,5 +1,4 @@
-#ifndef PWM_CONTROLLER
-#define PWM_CONTROLLER
+#pragma once
 
 #include <cstdint>
 #include <string>
@@ -59,14 +58,9 @@ private:
     void run();
     static void runWrapper(void* pvParameters);
     TaskHandle_t RunTask;
-    pwmPattern* pwmData = nullptr;
+    pwmPattern pwmData;
     volatile bool isRunning = false;
     volatile bool restartRequested = false;
     void parseJsonToPattern(const cJSON *root);
-    pwmPattern test{
-    "Test",
-    0,
-    {{1000, 1024, 0}, {1000, 0, 0}}};
 };
 
-#endif

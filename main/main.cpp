@@ -11,7 +11,6 @@
 #include "Wifi_connection.h"
 #include "MQTT_.h"
 
-#define signalOutput_Pin 9
 
 const char *TAG = "PWM_Control project";
 
@@ -25,7 +24,7 @@ controllerParameters objectParameters = {
     .flags = {.h_bridge = 1, .AC_mode = 0}
 };
 
-PWM_Controller testObject(&objectParameters);
+PWM_Controller pwmController(&objectParameters);
 
 extern "C" void app_main()
 {
@@ -65,6 +64,6 @@ extern "C" void app_main()
     ESP_LOGI(TAG, "ESP_WIFI_MODE_STA");
     wifi_init_sta();
     ESP_LOGI(TAG, "Wi-Fi is up.");
-    QueueHandle_t pwmQueue = testObject.init();
+    QueueHandle_t pwmQueue = pwmController.init();
     mqtt_app_start(pwmQueue);
 }
