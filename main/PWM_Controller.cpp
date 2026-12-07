@@ -3,9 +3,6 @@
 #include <cstring>
 #include <utility>
 #include "esp_log.h"
-#include "freertos/idf_additions.h"
-#include "freertos/projdefs.h"
-#include "portmacro.h"
 
 PWM_Controller::PWM_Controller(const controllerParameters *parameters) : c_parameters(*parameters) {}
 
@@ -108,12 +105,14 @@ void PWM_Controller::run()
         }
 
         ESP_LOGI("RUN_TASK", "Running Pattern: %s", localPattern.patternName.c_str());
+        bool stopped = false;
         for (const auto &data : localPattern.patternSequence)
         {
             bool shouldAbort = false;
             if(xSemaphoreTake(patternMutex, portMAX_DELAY) == pdTRUE)
             {
                 shouldAbort = (!isRunning || restartRequested);
+                stopped = !isRunning;
                 xSemaphoreGive(patternMutex);
             }
             if (shouldAbort) break;
@@ -156,6 +155,7 @@ void PWM_Controller::run()
             if (xSemaphoreTake(patternMutex, portMAX_DELAY) == pdTRUE)
             {
                 shouldAbort = (!isRunning || restartRequested);
+                stopped = !isRunning;
                 xSemaphoreGive(patternMutex);
             }
             if (shouldAbort)
@@ -164,6 +164,7 @@ void PWM_Controller::run()
                 break;
             }
         }
+        if(stopped) stopOutputs();
     }
 }
 
@@ -196,14 +197,6 @@ void PWM_Controller::taskLogic()
                     {
                         isRunning = false;
                         if(RunTask != NULL) xTaskAbortDelay(RunTask);
-                        ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0, 0);
-                        ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0);
-                        
-                        if (c_parameters.flags.h_bridge == 1)
-                        {
-                            ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1, 0);
-                            ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1);
-                        }
                     }
                     else if (strcmp(cmd->valuestring, "START") == 0)
                     {
@@ -224,6 +217,18 @@ void PWM_Controller::taskLogic()
                 xSemaphoreGive(patternMutex);
             }
         }
+    }
+}
+
+void PWM_Controller::stopOutputs()
+{
+    ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0, 0);
+    ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_0);
+
+    if (c_parameters.flags.h_bridge == 1)
+    {
+        ledc_set_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1, 0);
+        ledc_update_duty(LEDC_LOW_SPEED_MODE, c_parameters.Channel_1);
     }
 }
 

@@ -56,11 +56,12 @@ private:
     controllerParameters c_parameters;
     gpio_config_t PWM_Output;
     void run();
+    void stopOutputs();
     static void runWrapper(void* pvParameters);
     TaskHandle_t RunTask;
     pwmPattern pwmData;
-    volatile bool isRunning = false;
-    volatile bool restartRequested = false;
+    bool isRunning = false;
+    bool restartRequested = false;
     void parseJsonToPattern(const cJSON *root);
 };
 
